@@ -23,6 +23,35 @@ func TestServer(t *testing.T) {
 	}
 }
 
+func TestSharedLayout(t *testing.T) {
+	mux := NewServeMux()
+	for _, tc := range []struct {
+		path, title, heading string
+	}{
+		{"/", "Go HTML Template", "Hello World!"},
+		{"/about", "About | Go HTML Template", "About"},
+	} {
+		t.Run(tc.heading, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, httptest.NewRequest("GET", tc.path, nil))
+			if w.Code != http.StatusOK {
+				t.Fatalf("got status %d, want 200", w.Code)
+			}
+			body := w.Body.String()
+			for _, part := range []string{
+				"<header>", "</header>", "<footer>", "</footer>",
+				"<title>" + tc.title + "</title>",
+				"<h1>" + tc.heading + "</h1>",
+				`href="/static/style.css?s=`,
+			} {
+				if n := strings.Count(body, part); n != 1 {
+					t.Errorf("got %d occurrences of %q, want one", n, part)
+				}
+			}
+		})
+	}
+}
+
 func BenchmarkHomepage(b *testing.B) {
 	mux := NewServeMux()
 	s := httptest.NewServer(mux)
