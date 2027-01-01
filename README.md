@@ -24,9 +24,20 @@ To get started, run `go get ./...` and then `make serve` to start a server on
 port 7065. You may need to run `make generate_cert` to generate a self-signed
 certificate for local use.
 
-Templates go in the "templates" folder; you can see how they're loaded by
-examining the `init` function in main.go. Run `make assets` to recompile them
-into the binary.
+The home page and `/about` share the header and footer in
+`templates/layout.html`. Each page defines a `content` template and can
+override the default `title`. In `main.go`, `init` clones the layout before
+parsing each page, so a single `Execute` call renders the whole page.
+
+To add a page, copy `templates/about.html`, load it with `page` in `init`,
+and register its route in `NewServeMux`. Install the asset generator once,
+then rerun the second command after editing templates to regenerate
+`assets/bindata.go` before rebuilding the server.
+
+```sh
+go install github.com/kevinburke/go-bindata/v4/go-bindata@v4.0.3
+make assets GOPATH="$(go env GOPATH)"
+```
 
 Static files go in the "static" folder. Run `make assets` to recompile them into
 the binary.

@@ -38,7 +38,7 @@ var DefaultPort = 7065
 // The server's Version.
 const Version = "0.9.0"
 
-var homepageTpl *template.Template
+var homepageTpl, aboutTpl *template.Template
 var logger *slog.Logger
 var digests map[string][sha256.Size]byte
 
@@ -62,15 +62,18 @@ func init() {
 	if err != nil {
 		panic(err)
 	}
-	homepageHTML := assets.MustAssetString("templates/index.html")
-	homepageTpl = template.Must(
-		template.New("homepage").Option("missingkey=error").Funcs(template.FuncMap{
-			"hashurl": hashurl,
-		}).Parse(homepageHTML),
-	)
-	logger = handlers.Logger
+	layout := template.Must(template.New("layout").Funcs(template.FuncMap{
+		"hashurl": hashurl,
+	}).Parse(assets.MustAssetString("templates/layout.html")))
 
-	// Add more templates here.
+	// Give each page its own definitions of title and content.
+	page := func(path string) *template.Template {
+		tpl := template.Must(layout.Clone())
+		return template.Must(tpl.Option("missingkey=error").Parse(assets.MustAssetString(path)))
+	}
+	homepageTpl = page("templates/index.html")
+	aboutTpl = page("templates/about.html")
+	logger = handlers.Logger
 }
 
 // A HTTP server for static files. All assets are packaged up in the assets
@@ -100,12 +103,13 @@ func (s *static) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // Render a template, or a server error.
-func render(w http.ResponseWriter, r *http.Request, tpl *template.Template, name string, data interface{}) {
+func render(w http.ResponseWriter, r *http.Request, tpl *template.Template, data interface{}) {
 	buf := new(bytes.Buffer)
-	if err := tpl.ExecuteTemplate(buf, name, data); err != nil {
+	if err := tpl.Execute(buf, data); err != nil {
 		rest.ServerError(w, r, err)
 		return
 	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Write(buf.Bytes())
 }
 
@@ -119,8 +123,10 @@ func NewServeMux() http.Handler {
 	r := new(handlers.Regexp)
 	r.Handle(regexp.MustCompile(`(^/static|^/favicon.ico$)`), []string{"GET"}, handlers.GZip(staticServer))
 	r.HandleFunc(regexp.MustCompile(`^/$`), []string{"GET"}, func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		render(w, r, homepageTpl, "homepage", nil)
+		render(w, r, homepageTpl, nil)
+	})
+	r.HandleFunc(regexp.MustCompile(`^/about$`), []string{"GET"}, func(w http.ResponseWriter, r *http.Request) {
+		render(w, r, aboutTpl, nil)
 	})
 	// Add more routes here. Routes not matched will get a 404 error page.
 	// Call rest.RegisterHandler(404, http.HandlerFunc) to provide your own 404
